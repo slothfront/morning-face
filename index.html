@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>MORNING FACE</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{
+  --bg:#ffffff; --ink:#14161a; --sub:#5b6270; --line:#e3e6eb; --soft:#f4f6f9;
+  --blue:#1d4ed8; --blue-soft:#e6edff; --yellow:#e0a800; --yellow-soft:#fff6d6;
+  --ok:#1d4ed8; --warn:#b98600;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{overscroll-behavior-y:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+header{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px}
+header h1{margin:0;font:700 17px/1.2 var(--mono);letter-spacing:.12em}
+header small{color:var(--sub);font-size:12px}
+main{max-width:560px;margin:0 auto;padding:14px 16px}
+section[hidden]{display:none}
+h2{font-size:13px;letter-spacing:.08em;color:var(--sub);margin:18px 0 8px;font-weight:700}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px;background:#fff}
+.big{font:700 34px/1.1 var(--mono);letter-spacing:.02em}
+.unit{font-size:13px;color:var(--sub);font-family:inherit;margin-left:4px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--sub);font-size:13px}
+button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:11px 14px;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+button.ghost{background:transparent}
+button:disabled{opacity:.45}
+input[type=number],input[type=text]{font:600 20px var(--mono);width:9em;padding:9px 10px;border:1px solid var(--line);border-radius:10px}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#0d0f12;aspect-ratio:3/4;margin-bottom:10px}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam .msg{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-weight:700;font-size:17px}
+.cam.idle-state{aspect-ratio:16/9}
+.cam .idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd5de;text-align:center;padding:20px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{font-size:12px;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--sub)}
+.chip.ok{border-color:var(--blue);color:var(--blue);background:var(--blue-soft);font-weight:700}
+.chip.ng{border-color:var(--yellow);color:#7a5a00;background:var(--yellow-soft);font-weight:700}
+.bar{height:6px;background:var(--soft);border-radius:99px;overflow:hidden;margin:6px 0 2px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);
+  padding-bottom:env(safe-area-inset-bottom,0px);z-index:10}
+nav button{border:0;border-radius:0;padding:10px 0 12px;font-size:13px;color:var(--sub);background:#fff}
+nav button b{display:block;font:700 11px var(--mono);letter-spacing:.1em}
+nav button[aria-current=true]{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:600}
+td.num{font-family:var(--mono)}
+.chart{width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub);margin-top:4px}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle;background:var(--blue)}
+.legend span.w::before{background:var(--yellow);height:3px;border-top:1px dashed var(--yellow)}
+.verdict{font-weight:700}
+.verdict.good{color:var(--blue)}
+.verdict.mid{color:#7a5a00}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0;font-family:var(--mono)}
+.note{font-size:12px;color:var(--sub);line-height:1.7}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#14161a;color:#fff;
+  padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>MORNING FACE</h1><small>朝の顔の比を記録する（試し）</small></header>
+
+<main>
+<!-- 測る -->
+<section id="v-measure">
+  <div class="card" id="today"></div>
+
+  <div class="row" style="margin-bottom:10px">
+    <button class="primary" id="btnCam">カメラを開く</button>
+    <button id="btnStop" hidden>やめる</button>
+  </div>
+  <div class="cam idle-state" id="camBox" data-noptr>
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="idle" id="camIdle">カメラはまだ開いていません。<br>朝起きてすぐ、腕をのばした距離で。</div>
+    <div class="msg" id="camMsg" hidden></div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="bar" id="progWrap" hidden><i id="prog"></i></div>
+
+  <div class="card" id="result" hidden>
+    <div class="muted">今朝のあご指数</div>
+    <div><span class="big" id="rJ">—</span><span class="unit" id="rJd"></span></div>
+    <div class="muted" id="rQ"></div>
+    <h2 style="margin-top:14px">体重計（乗った日だけ）</h2>
+    <div class="row">
+      <input type="number" id="inW" inputmode="decimal" step="0.1" min="30" max="200" placeholder="例 89.6"><span class="muted">kg</span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="btnSave">保存する</button>
+      <button id="btnRetry">測り直す</button>
+    </div>
+  </div>
+  <p class="note">写真は残しません。顔の目印の位置から比を計算し、数字だけを端末に残します。顔の目印をとる処理もスマホの中で行います。</p>
+</section>
+
+<!-- 記録 -->
+<section id="v-log" hidden>
+  <div class="card">
+    <svg id="chart" class="chart" viewBox="0 0 340 190" role="img" aria-label="あご指数と体重の推移"></svg>
+    <div class="legend"><span>あご指数（線＝7日平均・点＝毎日）</span><span class="w">体重</span></div>
+  </div>
+  <div class="card" style="padding:6px 10px">
+    <table>
+      <thead><tr><th>日付</th><th>あご指数</th><th>体重</th><th></th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 判定 -->
+<section id="v-judge" hidden>
+  <div class="card" id="judgeHead"></div>
+  <div class="card" style="padding:6px 10px">
+    <table>
+      <thead><tr><th>比</th><th>日数</th><th>相関 r</th><th>7日平均の r</th><th>1kgあたり</th></tr></thead>
+      <tbody id="judgeBody"></tbody>
+    </table>
+  </div>
+  <p class="note">相関 r は −1〜1。体重と一緒に動くほど 1 に近づきます。「使えそう」の線（7日平均の r が0.6以上・14日以上・体重の幅が2kg以上）は、研究の基準ではなく、この試しのために決めた目安です。体重がほとんど動かない月は、本当は使える比でも r が小さく出ます。</p>
+  <p class="note">比は4種類を同時に記録しています。1か月後に、いちばん体重と一緒に動いたものを残します。<br>
+  あご＝あごの角の幅÷目尻の間／下顔＝あごの少し上の幅÷目尻の間／頬＝頬の幅÷目尻の間／あご÷高さ＝あごの角の幅÷（鼻のつけ根〜あご先）</p>
+</section>
+
+<!-- 設定 -->
+<section id="v-set" hidden>
+  <div class="card">
+    <h2 style="margin-top:0">いつもの距離と向き</h2>
+    <div id="calibInfo" class="muted"></div>
+    <div class="row" style="margin-top:10px"><button id="btnRecalib">決め直す（次にカメラを開いたとき）</button></div>
+    <p class="note">決め直すと、それより前の記録とは条件が少し変わります。スマホを替えたとき以外は、決め直さないほうが比べやすくなります。</p>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">バックアップ</h2>
+    <div class="row">
+      <button id="btnExport">書き出す</button>
+      <button id="btnImport">読み込む</button>
+      <input type="file" id="fileImport" accept="application/json,.json" hidden>
+    </div>
+    <p class="note">書き出したファイルには、比と体重の数字だけが入っています（写真は入りません）。読み込むと、同じ日は新しく測ったほうを残してまとめます。</p>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">撮り方</h2>
+    <p class="note" style="margin:0">・朝起きてすぐ（トイレの後・飲み食いの前）。体重計も同じときに<br>
+    ・腕をのばして、スマホを目の高さで縦に持つ<br>
+    ・口を閉じて真顔。メガネは外す。前髪はおでこを出す<br>
+    ・窓に背を向けない（顔が暗いと目印がずれます）<br>
+    ・条件がそろうと自動で測ります（約1秒）</p>
+  </div>
+  <p class="note" id="ver"></p>
+</section>
+</main>
+
+<nav>
+  <button data-tab="measure"><b>FACE</b>測る</button>
+  <button data-tab="log"><b>LOG</b>記録</button>
+  <button data-tab="judge"><b>TEST</b>判定</button>
+  <button data-tab="set"><b>SET</b>設定</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+// 引っぱって更新（ひな形＝sub-brain wiki/dev/アプリの仕上げ_引っぱって更新_ptr.js）
+function pullToRefresh(onRefresh) {
+  const TH = 80, bar = document.createElement('div');
+  bar.setAttribute('aria-hidden', 'true');
+  bar.style.cssText = 'position:fixed;left:50%;top:0;z-index:9999;transform:translate(-50%,-60px);padding:8px 16px;border-radius:0 0 12px 12px;' +
+    'background:rgba(30,30,30,.86);color:#fff;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;opacity:0;transition:none;' +
+    'padding-top:calc(8px + env(safe-area-inset-top,0px))';
+  document.body.appendChild(bar);
+  let y0 = null, x0 = 0, dy = 0, busy = false;
+  const reset = () => { bar.style.transition = 'transform .2s, opacity .2s'; bar.style.transform = 'translate(-50%,-60px)'; bar.style.opacity = '0'; };
+  addEventListener('touchstart', e => {
+    const t = e.target;
+    y0 = (!busy && e.touches.length === 1 && (document.scrollingElement || document.documentElement).scrollTop <= 0 &&
+      !(t.closest && t.closest('input,textarea,select,[contenteditable],[data-noptr]'))) ? e.touches[0].clientY : null;
+    x0 = e.touches[0].clientX; dy = 0; bar.style.transition = 'none';
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (Math.abs(e.touches[0].clientX - x0) > Math.abs(dy)) { y0 = null; reset(); return; }
+    if (dy <= 0) { bar.style.opacity = '0'; return; }
+    bar.textContent = dy > TH ? '↻ 離すと更新' : '↓ 引っぱって更新';
+    bar.style.transform = 'translate(-50%,' + (Math.min(dy, TH + 40) * 0.6 - 60) + 'px)';
+    bar.style.opacity = String(Math.min(1, dy / TH));
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (y0 !== null && dy > TH) {
+      busy = true; bar.textContent = '更新しています…';
+      Promise.resolve().then(onRefresh).catch(() => {}).then(() => { busy = false; reset(); });
+    } else reset();
+    y0 = null; dy = 0;
+  });
+}
+</script>
+
+<script type="module">
+const VERSION = 'v0.1（2026-11-29）';
+const GAS_URL = ''; // 2段目でスプレッドシートとつなぐ
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const KEY = 'morningface.v1';
+
+// 測る比（MediaPipe Face Mesh の点の番号）
+// 目尻 33-263（骨で決まる・太っても変わりにくい物差し）／あごの角 172-397／下顔 58-288／頬 234-454／鼻のつけ根 168〜あご先 152
+const METRICS = {
+  J:  { name: 'あご',       f: m => m.jaw / m.eye * 100 },
+  G:  { name: '下顔',       f: m => m.gon / m.eye * 100 },
+  C:  { name: '頬',         f: m => m.cheek / m.eye * 100 },
+  JH: { name: 'あご÷高さ',  f: m => m.jaw / m.h * 100 },
+};
+const NEED_FRAMES = 30;     // 1回の測定で集めるコマ数（中央値をとる）
+const STEADY = 8;           // 条件がこのコマ数続いたら集め始める
+const TOL = { size: 0.06, yaw: 0.035, pitch: 0.05, jawOpen: 0.12, smile: 0.35 };
+if (window.__MF_TEST_TOL) Object.assign(TOL, window.__MF_TEST_TOL); // 手元の試験だけで使う（ふだんは無い）
+
+// ---------- 記録 ----------
+const $ = id => document.getElementById(id);
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.days) return s; } catch (e) {}
+  return { v: 1, calib: null, days: {} };
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('端末に保存できませんでした'); } }
+function dayKey(d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+const fmtDay = k => { const [y, m, d] = k.split('-').map(Number); const w = '日月火水木金土'[new Date(y, m - 1, d).getDay()]; return m + '/' + d + '（' + w + '）'; };
+const sortedDays = () => Object.keys(S.days).sort();
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
+
+// ---------- 画面の切り替え（戻るボタン対応） ----------
+const TABS = ['measure', 'log', 'judge', 'set'];
+let cur = null;
+function show(tab, fromHistory) {
+  if (!TABS.includes(tab)) tab = 'measure';
+  if (tab !== 'measure') stopCam();
+  TABS.forEach(t => $('v-' + t).hidden = t !== tab);
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === tab)));
+  if (!fromHistory && cur && cur !== tab) history.pushState({ tab }, '');
+  cur = tab;
+  if (tab === 'measure') renderToday();
+  if (tab === 'log') renderLog();
+  if (tab === 'judge') renderJudge();
+  if (tab === 'set') renderSet();
+  scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.tab !== cur) show(b.dataset.tab); });
+addEventListener('popstate', e => show((e.state && e.state.tab) || 'measure', true));
+
+// ---------- 今日 ----------
+function avg7(key, upto) {
+  const ks = sortedDays().filter(k => k <= upto && S.days[k].m && S.days[k].m[key] != null).slice(-7);
+  if (!ks.length) return null;
+  return ks.reduce((a, k) => a + S.days[k].m[key], 0) / ks.length;
+}
+function renderToday() {
+  const k = dayKey(), e = S.days[k], n = sortedDays().length;
+  const first = sortedDays()[0];
+  const dayN = first ? Math.round((new Date(k) - new Date(first)) / 864e5) + 1 : 0;
+  let h = '<div class="muted">' + fmtDay(k) + (first ? '　試し ' + dayN + '日目／30' : '') + '</div>';
+  if (e && e.m) {
+    h += '<div><span class="big">' + e.m.J.toFixed(2) + '</span><span class="unit">あご指数・測定済み</span></div>';
+    h += '<div class="muted">体重 ' + (e.w != null ? e.w.toFixed(1) + ' kg' : '未入力') + '　記録 ' + n + '日分</div>';
+  } else {
+    h += '<div style="font-weight:700;margin-top:2px">今朝はまだ測っていません</div><div class="muted">記録 ' + n + '日分</div>';
+  }
+  $('today').innerHTML = h;
+}
+
+// ---------- カメラと顔の目印 ----------
+let lm = null, stream = null, running = false, raf = 0, lastT = -1;
+let steady = 0, frames = [], calibMode = false, calibFrames = [], doneOnce = false;
+const video = $('video'), cv = $('overlay'), ctx = cv.getContext('2d');
+
+async function getLandmarker() {
+  if (lm) return lm;
+  $('camMsg').hidden = false; $('camMsg').textContent = '準備しています…（初回は数十秒かかります）';
+  const { FilesetResolver, FaceLandmarker } = await import(MP + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+  const opts = d => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true });
+  try { lm = await FaceLandmarker.createFromOptions(files, opts('GPU')); }
+  catch (e) { lm = await FaceLandmarker.createFromOptions(files, opts('CPU')); }
+  return lm;
+}
+
+async function startCam() {
+  if (running) return;
+  $('result').hidden = true; doneOnce = false; frames = []; steady = 0;
+  $('btnCam').disabled = true;
+  try {
+    await getLandmarker();
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+  } catch (e) {
+    $('btnCam').disabled = false;
+    $('camMsg').hidden = false;
+    $('camMsg').textContent = (e && e.name === 'NotAllowedError') ? 'カメラの許可が必要です' : (navigator.onLine ? '準備に失敗しました。もう一度押してください' : '初回はネットが要ります');
+    return;
+  }
+  video.srcObject = stream; await video.play();
+  running = true; $('camIdle').hidden = true; $('camBox').classList.remove('idle-state'); $('camMsg').hidden = false;
+  $('btnCam').hidden = true; $('btnStop').hidden = false;
+  calibMode = !S.calib; calibFrames = [];
+  loop();
+}
+function stopCam() {
+  running = false; cancelAnimationFrame(raf);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  $('camIdle').hidden = false; $('camBox').classList.add('idle-state'); $('camMsg').hidden = true; $('chips').innerHTML = ''; $('progWrap').hidden = true;
+  $('btnCam').hidden = false; $('btnCam').disabled = false; $('btnStop').hidden = true;
+}
+$('btnCam').onclick = startCam;
+$('btnStop').onclick = stopCam;
+
+const med = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+const q = (a, p) => { const s = [...a].sort((x, y) => x - y); const i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
+
+function measureFrame(r, W, H) {
+  const L = r.faceLandmarks[0];
+  const P = i => [L[i].x * W, L[i].y * H];
+  const d = (a, b) => { const p = P(a), q2 = P(b); return Math.hypot(p[0] - q2[0], p[1] - q2[1]); };
+  const m = { eye: d(33, 263), jaw: d(172, 397), gon: d(58, 288), cheek: d(234, 454), h: d(168, 152) };
+  const l = d(1, 234), rr = d(1, 454);
+  m.yaw = (l - rr) / (l + rr);            // 左右の向き（0＝正面）
+  m.pitch = d(168, 1) / d(1, 152);       // 上下の向き（いつもの値と比べる）
+  m.size = m.eye / Math.min(W, H);       // 距離（顔の大きさ）
+  const bs = {};
+  (r.faceBlendshapes && r.faceBlendshapes[0] ? r.faceBlendshapes[0].categories : []).forEach(c => bs[c.categoryName] = c.score);
+  m.jawOpen = bs.jawOpen || 0;
+  m.smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2;
+  m.P = P;
+  return m;
+}
+
+function checks(m) {
+  const c = [];
+  if (!m) return [{ k: '顔', ok: false, msg: '顔が映っていません' }];
+  c.push({ k: '顔', ok: true });
+  const expr = m.jawOpen < TOL.jawOpen && m.smile < TOL.smile;
+  c.push({ k: '真顔', ok: expr, msg: '口を閉じて、真顔で' });
+  if (S.calib && !calibMode) {
+    const ds = m.size / S.calib.size - 1;
+    c.push({ k: '距離', ok: Math.abs(ds) < TOL.size, msg: ds > 0 ? 'スマホを少し遠ざけて' : 'スマホを少し近づけて' });
+    const dy = m.yaw - S.calib.yaw;
+    c.push({ k: '左右', ok: Math.abs(dy) < TOL.yaw, msg: 'まっすぐ前を見て（左右）' });
+    const dp = m.pitch / S.calib.pitch - 1;
+    c.push({ k: '上下', ok: Math.abs(dp) < TOL.pitch, msg: dp > 0 ? 'あごを少し上げて' : 'あごを少し引いて' });
+  } else {
+    c.push({ k: '正面', ok: Math.abs(m.yaw) < 0.05, msg: 'まっすぐ前を見て（左右）' });
+  }
+  return c;
+}
+
+function draw(m, W, H, cs) {
+  cv.width = W; cv.height = H;
+  ctx.clearRect(0, 0, W, H);
+  if (!m) return;
+  const lw = Math.max(2, W / 220);
+  const line = (a, b, col) => { const p = m.P(a), q2 = m.P(b); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q2[0], q2[1]); ctx.stroke();
+    [p, q2].forEach(z => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(z[0], z[1], lw * 1.6, 0, 7); ctx.fill(); }); };
+  const allOk = cs.every(x => x.ok);
+  line(33, 263, '#ffd34d');
+  line(172, 397, allOk ? '#4d8bff' : 'rgba(255,255,255,.75)');
+  line(168, 152, 'rgba(255,255,255,.45)');
+}
+
+function loop() {
+  if (!running) return;
+  raf = requestAnimationFrame(loop);
+  if (video.readyState < 2 || video.currentTime === lastT) return;
+  lastT = video.currentTime;
+  const W = video.videoWidth, H = video.videoHeight;
+  let r; try { r = lm.detectForVideo(video, performance.now()); } catch (e) { return; }
+  const m = r && r.faceLandmarks && r.faceLandmarks.length ? measureFrame(r, W, H) : null;
+  const cs = checks(m);
+  draw(m, W, H, cs);
+  $('chips').innerHTML = cs.map(x => '<span class="chip ' + (x.ok ? 'ok' : 'ng') + '">' + x.k + '</span>').join('');
+  const bad = cs.find(x => !x.ok);
+
+  if (calibMode) {
+    // 1回目：腕をのばした楽な姿勢で正面・真顔がそろって1秒続いたら、そこから15コマの中央値を「いつもの距離と向き」にする
+    if (bad) { steady = 0; calibFrames = []; $('camMsg').textContent = '初回：' + bad.msg; return; }
+    steady++;
+    $('camMsg').textContent = '初回：腕をのばした楽な姿勢で、そのまま…（いつもの距離を決めます）';
+    if (steady >= 30 && m) {
+      calibFrames.push(m);
+      if (calibFrames.length >= 15) {
+        S.calib = { size: med(calibFrames.map(x => x.size)), yaw: med(calibFrames.map(x => x.yaw)), pitch: med(calibFrames.map(x => x.pitch)), at: new Date().toISOString() };
+        save(); calibMode = false; calibFrames = []; steady = 0; frames = [];
+        toast('いつもの距離と向きを決めました');
+      }
+    }
+    return;
+  }
+  if (doneOnce) return;
+  if (bad) { steady = 0; $('camMsg').textContent = bad.msg; return; }
+  steady++;
+  if (steady < STEADY) { $('camMsg').textContent = 'そのまま…'; return; }
+  frames.push(m);
+  $('progWrap').hidden = false; $('prog').style.width = (frames.length / NEED_FRAMES * 100) + '%';
+  $('camMsg').textContent = '測っています… そのまま';
+  if (frames.length >= NEED_FRAMES) finish();
+}
+
+let pending = null;
+function finish() {
+  doneOnce = true;
+  const out = {};
+  for (const k in METRICS) out[k] = med(frames.map(f => METRICS[k].f(f)));
+  const js = frames.map(f => METRICS.J.f(f));
+  const spread = (q(js, 0.75) - q(js, 0.25)) / out.J * 100;
+  pending = { m: out, q: { n: frames.length, spread: +spread.toFixed(2), size: +(med(frames.map(f => f.size)) / S.calib.size).toFixed(3) } };
+  if (navigator.vibrate) navigator.vibrate(120);
+  stopCam();
+  const k = dayKey(), a = avg7('J', k);
+  $('rJ').textContent = out.J.toFixed(2);
+  $('rJd').textContent = a != null ? '（7日平均 ' + a.toFixed(2) + '）' : '';
+  $('rQ').textContent = 'ばらつき ±' + (spread / 2).toFixed(2) + '%・' + frames.length + 'コマの中央値';
+  const e = S.days[k];
+  $('inW').value = e && e.w != null ? e.w : '';
+  $('result').hidden = false;
+  $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('btnSave').onclick = () => {
+  if (!pending) return;
+  const k = dayKey(), wv = parseFloat($('inW').value);
+  const old = S.days[k];
+  if (old && old.m && !confirm('今朝の記録を、今測った値に置き換えますか？')) return;
+  S.days[k] = { t: new Date().toISOString(), m: pending.m, q: pending.q, w: isFinite(wv) ? Math.round(wv * 10) / 10 : (old ? old.w : null) };
+  save(); pending = null; $('result').hidden = true; renderToday(); toast('保存しました');
+};
+$('btnRetry').onclick = () => { pending = null; startCam(); };
+
+// ---------- 記録 ----------
+function renderLog() {
+  const ks = sortedDays().reverse();
+  $('logBody').innerHTML = ks.length ? ks.map(k => {
+    const e = S.days[k];
+    return '<tr><td>' + fmtDay(k) + '</td><td class="num">' + (e.m ? e.m.J.toFixed(2) : '—') + '</td><td class="num">' +
+      (e.w != null ? e.w.toFixed(1) : '<span class="muted">—</span>') + '</td><td><button class="ghost" data-w="' + k + '" style="padding:4px 8px;font-size:12px">体重</button>' +
+      '<button class="ghost" data-del="' + k + '" style="padding:4px 8px;font-size:12px">消す</button></td></tr>';
+  }).join('') : '<tr><td colspan="4" class="muted">まだ記録がありません</td></tr>';
+  $('logBody').querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
+    const k = b.dataset.w, cur0 = S.days[k].w;
+    const v = prompt(fmtDay(k) + ' の体重（kg・空で消す）', cur0 != null ? cur0 : '');
+    if (v === null) return;
+    const n = parseFloat(v); S.days[k].w = isFinite(n) ? Math.round(n * 10) / 10 : null; save(); renderLog();
+  });
+  $('logBody').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const k = b.dataset.del; if (!confirm(fmtDay(k) + ' の記録を消しますか？')) return;
+    delete S.days[k]; save(); renderLog();
+  });
+  drawChart();
+}
+function drawChart() {
+  const svg = $('chart'), ks = sortedDays();
+  const W = 340, H = 190, L = 34, R = 34, T = 12, B = 24;
+  if (ks.length < 2) { svg.innerHTML = '<text x="170" y="100" text-anchor="middle" font-size="12" fill="#5b6270">2日分たまるとグラフが出ます</text>'; return; }
+  const t0 = new Date(ks[0]).getTime(), t1 = new Date(ks[ks.length - 1]).getTime();
+  const X = k => L + (W - L - R) * ((new Date(k).getTime() - t0) / Math.max(1, t1 - t0));
+  const js = ks.filter(k => S.days[k].m).map(k => S.days[k].m.J);
+  const ws = ks.filter(k => S.days[k].w != null).map(k => S.days[k].w);
+  const rng = (a, pad) => { if (!a.length) return [0, 1]; let lo = Math.min(...a), hi = Math.max(...a); const p = Math.max((hi - lo) * 0.15, pad); return [lo - p, hi + p]; };
+  const [jl, jh] = rng(js, 0.3), [wl, wh] = rng(ws, 0.5);
+  const YJ = v => T + (H - T - B) * (1 - (v - jl) / (jh - jl));
+  const YW = v => T + (H - T - B) * (1 - (v - wl) / (wh - wl));
+  let s = '';
+  for (let i = 0; i <= 3; i++) { const y = T + (H - T - B) * i / 3; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e3e6eb"/>';
+    s += '<text x="' + (L - 4) + '" y="' + (y + 4) + '" text-anchor="end" font-size="9" fill="#1d4ed8">' + (jh - (jh - jl) * i / 3).toFixed(1) + '</text>';
+    if (ws.length) s += '<text x="' + (W - R + 4) + '" y="' + (y + 4) + '" font-size="9" fill="#9a7400">' + (wh - (wh - wl) * i / 3).toFixed(1) + '</text>'; }
+  s += '<text x="' + L + '" y="' + (H - 6) + '" font-size="9" fill="#5b6270">' + fmtDay(ks[0]) + '</text>';
+  s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="9" fill="#5b6270">' + fmtDay(ks[ks.length - 1]) + '</text>';
+  const wk = ks.filter(k => S.days[k].w != null);
+  if (wk.length > 1) s += '<polyline fill="none" stroke="#e0a800" stroke-width="2" stroke-dasharray="5 3" points="' + wk.map(k => X(k) + ',' + YW(S.days[k].w)).join(' ') + '"/>';
+  wk.forEach(k => s += '<rect x="' + (X(k) - 2.5) + '" y="' + (YW(S.days[k].w) - 2.5) + '" width="5" height="5" fill="#e0a800"/>');
+  const jk = ks.filter(k => S.days[k].m);
+  jk.forEach(k => s += '<circle cx="' + X(k) + '" cy="' + YJ(S.days[k].m.J) + '" r="2.4" fill="#9db5f2"/>');
+  const ma = jk.map(k => [X(k), YJ(avg7('J', k))]);
+  if (ma.length > 1) s += '<polyline fill="none" stroke="#1d4ed8" stroke-width="2.5" points="' + ma.map(p => p.join(',')).join(' ') + '"/>';
+  svg.innerHTML = s;
+}
+
+// ---------- 判定 ----------
+function pearson(a, b) {
+  const n = a.length; if (n < 3) return null;
+  const ma = a.reduce((x, y) => x + y) / n, mb = b.reduce((x, y) => x + y) / n;
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+  if (!saa || !sbb) return null;
+  return { r: sab / Math.sqrt(saa * sbb), slope: sab / sbb };
+}
+function renderJudge() {
+  const ks = sortedDays().filter(k => S.days[k].m && S.days[k].w != null);
+  const ws = ks.map(k => S.days[k].w);
+  const wr = ws.length ? Math.max(...ws) - Math.min(...ws) : 0;
+  const first = sortedDays()[0];
+  const dayN = first ? Math.round((new Date(dayKey()) - new Date(first)) / 864e5) + 1 : 0;
+  const rows = [];
+  let best = null;
+  for (const key in METRICS) {
+    const a = ks.map(k => S.days[k].m[key]);
+    const p = pearson(a, ws);
+    // 7日平均どうし
+    const all = sortedDays();
+    const avgOf = (k, f) => { const w7 = all.filter(x => x <= k).slice(-7).map(f).filter(v => v != null); return w7.length ? w7.reduce((x, y) => x + y) / w7.length : null; };
+    const am = ks.map(k => avgOf(k, x => S.days[x].m ? S.days[x].m[key] : null));
+    const aw = ks.map(k => avgOf(k, x => S.days[x].w));
+    const p7 = ks.length >= 7 ? pearson(am.slice(6), aw.slice(6)) : null;
+    if (p7 && (!best || p7.r > best.r)) best = { key, r: p7.r };
+    rows.push('<tr><td>' + METRICS[key].name + '</td><td class="num">' + ks.length + '</td><td class="num">' + (p ? p.r.toFixed(2) : '—') +
+      '</td><td class="num">' + (p7 ? p7.r.toFixed(2) : '—') + '</td><td class="num">' + (p ? (p.slope >= 0 ? '+' : '') + p.slope.toFixed(2) : '—') + '</td></tr>');
+  }
+  $('judgeBody').innerHTML = rows.join('');
+  let v, cls = '';
+  if (ks.length < 14) v = 'まだ判定できません（体重つきの日 ' + ks.length + '／14日）';
+  else if (wr < 2) v = '体重の幅が ' + wr.toFixed(1) + 'kg しかないため、まだ判定しにくい状態です';
+  else if (best && best.r >= 0.6) { v = '「' + METRICS[best.key].name + '」が体重と一緒に動いています（7日平均の r ' + best.r.toFixed(2) + '）'; cls = 'good'; }
+  else if (best && best.r >= 0.3) { v = '少しだけ一緒に動いています（いちばん高い r ' + best.r.toFixed(2) + '）'; cls = 'mid'; }
+  else v = '体重と一緒には動いていません';
+  $('judgeHead').innerHTML = '<div class="muted">試し ' + dayN + '日目／30・体重つきの日 ' + ks.length + '日・体重の幅 ' + wr.toFixed(1) + 'kg</div><div class="verdict ' + cls + '">' + v + '</div>';
+}
+
+// ---------- 設定 ----------
+function renderSet() {
+  $('calibInfo').textContent = S.calib ? '決めた日：' + fmtDay(dayKey(new Date(S.calib.at))) : 'まだ決めていません（最初にカメラを開いたときに決めます）';
+  $('ver').textContent = 'MORNING FACE ' + VERSION + (GAS_URL ? '' : '・スプレッドシートとはまだつないでいません');
+}
+$('btnRecalib').onclick = () => { if (!confirm('いつもの距離と向きを決め直しますか？')) return; S.calib = null; save(); renderSet(); toast('次にカメラを開いたときに決めます'); };
+$('btnExport').onclick = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = 'morning-face_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + '.json';
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+};
+$('btnImport').onclick = () => $('fileImport').click();
+$('fileImport').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (!d || !d.days) throw 0;
+    let n = 0;
+    for (const k in d.days) { const a = S.days[k], b = d.days[k]; if (!a || (b.t || '') > (a.t || '')) { S.days[k] = b; n++; } }
+    if (!S.calib && d.calib) S.calib = d.calib;
+    save(); toast(n + '日分を読み込みました'); renderSet();
+  } catch (err) { toast('読み込めないファイルです'); }
+  e.target.value = '';
+};
+
+// ---------- 起動 ----------
+history.replaceState({ tab: 'measure' }, '');
+show('measure', true);
+pullToRefresh(async () => {
+  if (running) return;
+  try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch (e) {}
+  location.reload();
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js');
+window.__mf = { get S() { return S; }, METRICS };
+</script>
+</body>
+</html>

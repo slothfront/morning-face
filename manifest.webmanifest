@@ -1,0 +1,10 @@
+{
+  "name": "MORNING FACE",
+  "short_name": "MORNING FACE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "minimal-ui",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": []
+}
