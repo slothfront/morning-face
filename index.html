@@ -67,6 +67,11 @@ td.num{font-family:var(--mono)}
 .kv dt{color:var(--sub)}
 .kv dd{margin:0;font-family:var(--mono)}
 .note{font-size:12px;color:var(--sub);line-height:1.7}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cmp select{width:100%;font:600 14px inherit;padding:7px 6px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:6px}
+.ph{aspect-ratio:3/4;background:var(--soft);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:12px;text-align:center;padding:4px}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.cap{font:600 13px var(--mono);margin-top:4px;text-align:center}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#14161a;color:#fff;
   padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
@@ -106,11 +111,19 @@ td.num{font-family:var(--mono)}
       <button id="btnRetry">測り直す</button>
     </div>
   </div>
-  <p class="note">写真は残しません。顔の目印の位置から比を計算し、数字だけを端末に残します。顔の目印をとる処理もスマホの中で行います。</p>
+  <p class="note">保存すると、比と体重に加えて、顔の周りだけを切り出した写真（線なし）を1枚残します。Googleドライブとつないでいれば、ひろきさんのドライブにも送ります。顔の目印をとる処理はスマホの中で行います。</p>
 </section>
 
 <!-- 記録 -->
 <section id="v-log" hidden>
+  <div class="card" id="cmpCard">
+    <h2 style="margin-top:0">見比べる</h2>
+    <div class="cmp">
+      <div><select id="cmpA"></select><div class="ph" id="phA"></div><div class="cap" id="capA"></div></div>
+      <div><select id="cmpB"></select><div class="ph" id="phB"></div><div class="cap" id="capB"></div></div>
+    </div>
+    <p class="note" id="cmpNote" style="margin:8px 0 0"></p>
+  </div>
   <div class="card">
     <svg id="chart" class="chart" viewBox="0 0 340 190" role="img" aria-label="あご指数と体重の推移"></svg>
     <div class="legend"><span>あご指数（線＝7日平均・点＝毎日）</span><span class="w">体重</span></div>
@@ -146,13 +159,23 @@ td.num{font-family:var(--mono)}
     <p class="note">決め直すと、それより前の記録とは条件が少し変わります。スマホを替えたとき以外は、決め直さないほうが比べやすくなります。</p>
   </div>
   <div class="card">
+    <h2 style="margin-top:0">Googleドライブ</h2>
+    <div id="syncInfo" class="muted"></div>
+    <div class="row" style="margin-top:10px" id="keyRow">
+      <input type="password" id="inKey" placeholder="合言葉" autocomplete="off" style="font-size:16px;width:12em">
+      <button class="primary" id="btnKey">つなぐ</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="btnSync">今すぐ送る</button></div>
+    <p class="note">記録の表と写真は、ひろきさんのGoogleドライブの「MORNING FACE」フォルダに入ります。合言葉はこのスマホにだけ覚えます。</p>
+  </div>
+  <div class="card">
     <h2 style="margin-top:0">バックアップ</h2>
     <div class="row">
       <button id="btnExport">書き出す</button>
       <button id="btnImport">読み込む</button>
       <input type="file" id="fileImport" accept="application/json,.json" hidden>
     </div>
-    <p class="note">書き出したファイルには、比と体重の数字だけが入っています（写真は入りません）。読み込むと、同じ日は新しく測ったほうを残してまとめます。</p>
+    <p class="note">書き出したファイルには、比と体重の数字だけが入っています（写真は入りません。写真はGoogleドライブに残ります）。読み込むと、同じ日は新しく測ったほうを残してまとめます。</p>
   </div>
   <div class="card">
     <h2 style="margin-top:0">撮り方</h2>
@@ -210,8 +233,9 @@ function pullToRefresh(onRefresh) {
 </script>
 
 <script type="module">
-const VERSION = 'v0.4（2026-11-29）';
-const GAS_URL = ''; // 2段目でスプレッドシートとつなぐ
+const VERSION = 'v0.5（2026-11-29）';
+const GAS_URL = ''; // GASを公開したら、そのURL（…/exec）をここに入れる
+const KEYSTORE = 'morningface.key';
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const KEY = 'morningface.v1';
@@ -236,13 +260,40 @@ function load() {
   return { v: 1, calib: null, days: {} };
 }
 let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('端末に保存できませんでした'); } }
+function save() { refreshView(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('端末に保存できませんでした'); } }
 function dayKey(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 const fmtDay = k => { const [y, m, d] = k.split('-').map(Number); const w = '日月火水木金土'[new Date(y, m - 1, d).getDay()]; return m + '/' + d + '（' + w + '）'; };
-const sortedDays = () => Object.keys(S.days).sort();
+// 日ごとの記録＝{t: 測った時刻, m: 比, q: 測りの質, w: 体重, wt: 体重を入れた時刻, dt: 消した時刻}。
+// 合わせ方（GASの mergeDay_ と同じ）：比は t の新しい方・体重は wt（無ければ t）の新しい方・消した時刻は大きい方
+function mergeDay(a, b) {
+  if (!a) return b; if (!b) return a;
+  const o = {};
+  const mSrc = (b.t || '') > (a.t || '') ? b : a;
+  if (mSrc.t) { o.t = mSrc.t; if (mSrc.m) o.m = mSrc.m; if (mSrc.q) o.q = mSrc.q; }
+  const wSrc = (b.wt || b.t || '') > (a.wt || a.t || '') ? b : a;
+  if (wSrc.w !== undefined) { o.w = wSrc.w; if (wSrc.wt) o.wt = wSrc.wt; }
+  const d = (a.dt || '') > (b.dt || '') ? a.dt : b.dt;
+  if (d) o.dt = d;
+  return o;
+}
+// 画面に出す記録（消した日を除き、消した後に入れていない体重は出さない）
+let D = {};
+function refreshView() {
+  D = {};
+  for (const k in S.days) {
+    const e = S.days[k], dt = e.dt || '';
+    if (dt && dt >= (e.t || '') && dt >= (e.wt || '')) continue;
+    const wOk = typeof e.w === 'number' && !(dt && dt >= (e.wt || e.t || ''));
+    const mOk = e.m && !(dt && dt >= (e.t || ''));
+    if (!mOk && !wOk) continue;
+    D[k] = { t: e.t, m: mOk ? e.m : null, q: e.q, w: wOk ? e.w : null };
+  }
+}
+const sortedDays = () => Object.keys(D).sort();
+refreshView();
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200); }
 
 // ---------- 画面の切り替え（戻るボタン対応） ----------
@@ -266,12 +317,12 @@ addEventListener('popstate', e => show((e.state && e.state.tab) || 'measure', tr
 
 // ---------- 今日 ----------
 function avg7(key, upto) {
-  const ks = sortedDays().filter(k => k <= upto && S.days[k].m && S.days[k].m[key] != null).slice(-7);
+  const ks = sortedDays().filter(k => k <= upto && D[k].m && D[k].m[key] != null).slice(-7);
   if (!ks.length) return null;
-  return ks.reduce((a, k) => a + S.days[k].m[key], 0) / ks.length;
+  return ks.reduce((a, k) => a + D[k].m[key], 0) / ks.length;
 }
 function renderToday() {
-  const k = dayKey(), e = S.days[k], n = sortedDays().length;
+  const k = dayKey(), e = D[k], n = sortedDays().length;
   const first = sortedDays()[0];
   const dayN = first ? Math.round((new Date(k) - new Date(first)) / 864e5) + 1 : 0;
   let h = '<div class="muted">' + fmtDay(k) + (first ? '　試し ' + dayN + '日目／30' : '') + '</div>';
@@ -420,6 +471,83 @@ function loop() {
   if (frames.length >= NEED_FRAMES) finish();
 }
 
+// ---------- 写真（顔の周りだけを切り出す・線なし・鏡と同じ向き） ----------
+// 目尻2点の真ん中を中心に、目尻の間の3倍の幅で 720×960 に切り出し、目を水平にそろえる＝毎日同じ位置・大きさになり見比べやすい
+function capturePhoto(m) {
+  try {
+    const a = m.P(33), b = m.P(263);
+    const ex = (a[0] + b[0]) / 2, ey = (a[1] + b[1]) / 2;
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const OW = 720, OH = 960, s = OW / (m.eye * 3.0);
+    const c = document.createElement('canvas'); c.width = OW; c.height = OH;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4f6f9'; g.fillRect(0, 0, OW, OH);
+    g.translate(OW / 2, OH * 0.42); g.scale(-s, s); g.rotate(-ang); g.translate(-ex, -ey);
+    g.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } catch (e) { return null; }
+}
+let idb = null;
+function db() {
+  if (idb) return idb;
+  idb = new Promise((res, rej) => {
+    const r = indexedDB.open('morningface', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'date' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return idb;
+}
+async function idbDo(mode, fn) {
+  try { const d = await db(); return await new Promise((res, rej) => { const tx = d.transaction('photos', mode); const r = fn(tx.objectStore('photos')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }); }
+  catch (e) { return null; }
+}
+const putPhoto = p => idbDo('readwrite', st => st.put(p));
+const getLocalPhoto = d => idbDo('readonly', st => st.get(d));
+const allLocalPhotos = () => idbDo('readonly', st => st.getAll());
+
+// ---------- Googleドライブとつなぐ（GAS） ----------
+const getKey = () => { try { return localStorage.getItem(KEYSTORE) || ''; } catch (e) { return ''; } };
+const connected = () => !!(GAS_URL && getKey());
+async function api(action, body, ms = 20000) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, key: getKey() }, body || {})), signal: ctl.signal });
+    return await r.json();
+  } finally { clearTimeout(tm); }
+}
+let syncing = null;
+function sync(quiet = true) {
+  if (!connected() || !navigator.onLine) return Promise.resolve(false);
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      const r = await api('push', { days: S.days });
+      if (!r || !r.ok) { if (r && r.error === 'key') toast('合言葉が違います'); return false; }
+      for (const k in r.days) S.days[k] = mergeDay(S.days[k], r.days[k]);
+      const ps = (await allLocalPhotos()) || [];
+      for (const p of ps.filter(p => !p.sent)) {
+        const q = await api('photo', { date: p.date, b64: p.b64 }, 60000);
+        if (q && q.ok) { p.sent = true; await putPhoto(p); }
+      }
+      const l = await api('photos');
+      if (l && l.ok) S.photoDates = l.dates;
+      S.syncAt = new Date().toISOString(); save();
+      if (!quiet) toast('Googleドライブに送りました');
+      if (cur === 'log') renderLog(); if (cur === 'set') renderSet(); if (cur === 'measure') renderToday();
+      return true;
+    } catch (e) { if (!quiet) toast('送れませんでした（ネットを確かめてください）'); return false; }
+    finally { syncing = null; }
+  })();
+  return syncing;
+}
+async function photoFor(date) {
+  const p = await getLocalPhoto(date);
+  if (p && p.b64) return p.b64;
+  if (!connected() || !navigator.onLine) return null;
+  try { const r = await api('getPhoto', { date }); if (r && r.ok) { await putPhoto({ date, b64: r.b64, t: '', sent: true }); return r.b64; } } catch (e) {}
+  return null;
+}
+
 let pending = null;
 function finish() {
   doneOnce = true;
@@ -427,25 +555,29 @@ function finish() {
   for (const k in METRICS) out[k] = med(frames.map(f => METRICS[k].f(f)));
   const js = frames.map(f => METRICS.J.f(f));
   const spread = (q(js, 0.75) - q(js, 0.25)) / out.J * 100;
-  pending = { m: out, q: { n: frames.length, spread: +spread.toFixed(2), size: +(med(frames.map(f => f.size)) / S.calib.size).toFixed(3) } };
+  pending = { m: out, q: { n: frames.length, spread: +spread.toFixed(2), size: +(med(frames.map(f => f.size)) / S.calib.size).toFixed(3) }, photo: capturePhoto(frames[frames.length - 1]) };
   if (navigator.vibrate) navigator.vibrate(120);
   stopCam();
   const k = dayKey(), a = avg7('J', k);
   $('rJ').textContent = out.J.toFixed(2);
   $('rJd').textContent = a != null ? '（7日平均 ' + a.toFixed(2) + '）' : '';
   $('rQ').textContent = 'ばらつき ±' + (spread / 2).toFixed(2) + '%・' + frames.length + 'コマの中央値';
-  const e = S.days[k];
+  const e = D[k];
   $('inW').value = e && e.w != null ? e.w : '';
   $('result').hidden = false;
   $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-$('btnSave').onclick = () => {
+$('btnSave').onclick = async () => {
   if (!pending) return;
   const k = dayKey(), wv = parseFloat($('inW').value);
-  const old = S.days[k];
+  const old = D[k], now = new Date().toISOString();
   if (old && old.m && !confirm('今日の記録を、今測った値に置き換えますか？')) return;
-  S.days[k] = { t: new Date().toISOString(), m: pending.m, q: pending.q, w: isFinite(wv) ? Math.round(wv * 10) / 10 : (old ? old.w : null) };
+  const e = Object.assign({}, S.days[k] || {}, { t: now, m: pending.m, q: pending.q });
+  if (isFinite(wv)) { e.w = Math.round(wv * 10) / 10; e.wt = now; }
+  S.days[k] = e;
+  if (pending.photo) await putPhoto({ date: k, b64: pending.photo, t: now, sent: false });
   save(); pending = null; $('result').hidden = true; renderToday(); toast('保存しました');
+  sync();
 };
 $('btnRetry').onclick = () => { pending = null; startCam(); };
 
@@ -453,31 +585,64 @@ $('btnRetry').onclick = () => { pending = null; startCam(); };
 function renderLog() {
   const ks = sortedDays().reverse();
   $('logBody').innerHTML = ks.length ? ks.map(k => {
-    const e = S.days[k];
+    const e = D[k];
     return '<tr><td>' + fmtDay(k) + '</td><td class="num">' + (e.m ? e.m.J.toFixed(2) : '—') + '</td><td class="num">' +
       (e.w != null ? e.w.toFixed(1) : '<span class="muted">—</span>') + '</td><td><button class="ghost" data-w="' + k + '" style="padding:4px 8px;font-size:12px">体重</button>' +
       '<button class="ghost" data-del="' + k + '" style="padding:4px 8px;font-size:12px">消す</button></td></tr>';
   }).join('') : '<tr><td colspan="4" class="muted">まだ記録がありません</td></tr>';
   $('logBody').querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
-    const k = b.dataset.w, cur0 = S.days[k].w;
+    const k = b.dataset.w, cur0 = D[k].w;
     const v = prompt(fmtDay(k) + ' の体重（kg・空で消す）', cur0 != null ? cur0 : '');
     if (v === null) return;
-    const n = parseFloat(v); S.days[k].w = isFinite(n) ? Math.round(n * 10) / 10 : null; save(); renderLog();
+    const n = parseFloat(v); S.days[k].w = isFinite(n) ? Math.round(n * 10) / 10 : null; S.days[k].wt = new Date().toISOString(); save(); renderLog(); sync();
   });
   $('logBody').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const k = b.dataset.del; if (!confirm(fmtDay(k) + ' の記録を消しますか？')) return;
-    delete S.days[k]; save(); renderLog();
+    S.days[k].dt = new Date().toISOString(); save(); renderLog(); sync();
   });
   drawChart();
+  renderCompare();
 }
+async function renderCompare() {
+  const local = ((await allLocalPhotos()) || []).map(p => p.date);
+  const dates = [...new Set([...local, ...(S.photoDates || [])])].sort();
+  const A = $('cmpA'), B = $('cmpB');
+  if (!dates.length) {
+    $('cmpCard').querySelector('.cmp').hidden = true;
+    $('cmpNote').textContent = '写真は、これから保存した日から残ります。2日分たまると並べて見られます。';
+    return;
+  }
+  $('cmpCard').querySelector('.cmp').hidden = false;
+  const opt = d => '<option value="' + d + '">' + fmtDay(d) + ' ' + d.slice(0, 4) + '</option>';
+  const keepA = A.value, keepB = B.value;
+  A.innerHTML = B.innerHTML = dates.map(opt).join('');
+  const last = dates[dates.length - 1];
+  const target = new Date(new Date(last).getTime() - 30 * 864e5).toISOString().slice(0, 10);
+  const near = dates.reduce((best, d) => Math.abs(new Date(d) - new Date(target)) < Math.abs(new Date(best) - new Date(target)) ? d : best, dates[0]);
+  A.value = dates.includes(keepA) ? keepA : near;
+  B.value = dates.includes(keepB) ? keepB : last;
+  $('cmpNote').textContent = connected() ? '' : '別のスマホで撮った日や、このスマホに無い日の写真は、Googleドライブとつなぐと見られます。';
+  showPh('A'); showPh('B');
+}
+async function showPh(w) {
+  const d = $('cmp' + w).value, box = $('ph' + w), e = D[d];
+  box.innerHTML = '読み込み中…';
+  $('cap' + w).textContent = (e && e.m ? 'あご ' + e.m.J.toFixed(2) : '') + (e && e.w != null ? '・' + e.w.toFixed(1) + 'kg' : '');
+  const b = await photoFor(d);
+  if ($('cmp' + w).value !== d) return;
+  box.innerHTML = b ? '<img alt="' + fmtDay(d) + 'の顔" src="data:image/jpeg;base64,' + b + '">' : 'この日の写真は<br>見られません';
+}
+$('cmpA').onchange = () => showPh('A');
+$('cmpB').onchange = () => showPh('B');
+
 function drawChart() {
   const svg = $('chart'), ks = sortedDays();
   const W = 340, H = 190, L = 34, R = 34, T = 12, B = 24;
   if (ks.length < 2) { svg.innerHTML = '<text x="170" y="100" text-anchor="middle" font-size="12" fill="#5b6270">2日分たまるとグラフが出ます</text>'; return; }
   const t0 = new Date(ks[0]).getTime(), t1 = new Date(ks[ks.length - 1]).getTime();
   const X = k => L + (W - L - R) * ((new Date(k).getTime() - t0) / Math.max(1, t1 - t0));
-  const js = ks.filter(k => S.days[k].m).map(k => S.days[k].m.J);
-  const ws = ks.filter(k => S.days[k].w != null).map(k => S.days[k].w);
+  const js = ks.filter(k => D[k].m).map(k => D[k].m.J);
+  const ws = ks.filter(k => D[k].w != null).map(k => D[k].w);
   const rng = (a, pad) => { if (!a.length) return [0, 1]; let lo = Math.min(...a), hi = Math.max(...a); const p = Math.max((hi - lo) * 0.15, pad); return [lo - p, hi + p]; };
   const [jl, jh] = rng(js, 0.3), [wl, wh] = rng(ws, 0.5);
   const YJ = v => T + (H - T - B) * (1 - (v - jl) / (jh - jl));
@@ -488,11 +653,11 @@ function drawChart() {
     if (ws.length) s += '<text x="' + (W - R + 4) + '" y="' + (y + 4) + '" font-size="9" fill="#9a7400">' + (wh - (wh - wl) * i / 3).toFixed(1) + '</text>'; }
   s += '<text x="' + L + '" y="' + (H - 6) + '" font-size="9" fill="#5b6270">' + fmtDay(ks[0]) + '</text>';
   s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" font-size="9" fill="#5b6270">' + fmtDay(ks[ks.length - 1]) + '</text>';
-  const wk = ks.filter(k => S.days[k].w != null);
-  if (wk.length > 1) s += '<polyline fill="none" stroke="#e0a800" stroke-width="2" stroke-dasharray="5 3" points="' + wk.map(k => X(k) + ',' + YW(S.days[k].w)).join(' ') + '"/>';
-  wk.forEach(k => s += '<rect x="' + (X(k) - 2.5) + '" y="' + (YW(S.days[k].w) - 2.5) + '" width="5" height="5" fill="#e0a800"/>');
-  const jk = ks.filter(k => S.days[k].m);
-  jk.forEach(k => s += '<circle cx="' + X(k) + '" cy="' + YJ(S.days[k].m.J) + '" r="2.4" fill="#9db5f2"/>');
+  const wk = ks.filter(k => D[k].w != null);
+  if (wk.length > 1) s += '<polyline fill="none" stroke="#e0a800" stroke-width="2" stroke-dasharray="5 3" points="' + wk.map(k => X(k) + ',' + YW(D[k].w)).join(' ') + '"/>';
+  wk.forEach(k => s += '<rect x="' + (X(k) - 2.5) + '" y="' + (YW(D[k].w) - 2.5) + '" width="5" height="5" fill="#e0a800"/>');
+  const jk = ks.filter(k => D[k].m);
+  jk.forEach(k => s += '<circle cx="' + X(k) + '" cy="' + YJ(D[k].m.J) + '" r="2.4" fill="#9db5f2"/>');
   const ma = jk.map(k => [X(k), YJ(avg7('J', k))]);
   if (ma.length > 1) s += '<polyline fill="none" stroke="#1d4ed8" stroke-width="2.5" points="' + ma.map(p => p.join(',')).join(' ') + '"/>';
   svg.innerHTML = s;
@@ -508,21 +673,21 @@ function pearson(a, b) {
   return { r: sab / Math.sqrt(saa * sbb), slope: sab / sbb };
 }
 function renderJudge() {
-  const ks = sortedDays().filter(k => S.days[k].m && S.days[k].w != null);
-  const ws = ks.map(k => S.days[k].w);
+  const ks = sortedDays().filter(k => D[k].m && D[k].w != null);
+  const ws = ks.map(k => D[k].w);
   const wr = ws.length ? Math.max(...ws) - Math.min(...ws) : 0;
   const first = sortedDays()[0];
   const dayN = first ? Math.round((new Date(dayKey()) - new Date(first)) / 864e5) + 1 : 0;
   const rows = [];
   let best = null;
   for (const key in METRICS) {
-    const a = ks.map(k => S.days[k].m[key]);
+    const a = ks.map(k => D[k].m[key]);
     const p = pearson(a, ws);
     // 7日平均どうし
     const all = sortedDays();
     const avgOf = (k, f) => { const w7 = all.filter(x => x <= k).slice(-7).map(f).filter(v => v != null); return w7.length ? w7.reduce((x, y) => x + y) / w7.length : null; };
-    const am = ks.map(k => avgOf(k, x => S.days[x].m ? S.days[x].m[key] : null));
-    const aw = ks.map(k => avgOf(k, x => S.days[x].w));
+    const am = ks.map(k => avgOf(k, x => D[x].m ? D[x].m[key] : null));
+    const aw = ks.map(k => avgOf(k, x => D[x].w));
     const p7 = ks.length >= 7 ? pearson(am.slice(6), aw.slice(6)) : null;
     if (p7 && (!best || p7.r > best.r)) best = { key, r: p7.r };
     rows.push('<tr><td>' + METRICS[key].name + '</td><td class="num">' + ks.length + '</td><td class="num">' + (p ? p.r.toFixed(2) : '—') +
@@ -541,8 +706,23 @@ function renderJudge() {
 // ---------- 設定 ----------
 function renderSet() {
   $('calibInfo').textContent = S.calib ? '決めた日：' + fmtDay(dayKey(new Date(S.calib.at))) : 'まだ決めていません（最初にカメラを開いたときに決めます）';
-  $('ver').textContent = 'MORNING FACE ' + VERSION + (GAS_URL ? '' : '・スプレッドシートとはまだつないでいません');
+  $('ver').textContent = 'MORNING FACE ' + VERSION;
+  const fmtT = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  if (!GAS_URL) $('syncInfo').textContent = 'まだ準備中です（GASを公開したらつなげます）';
+  else if (!getKey()) $('syncInfo').textContent = '合言葉を入れるとつながります';
+  else $('syncInfo').textContent = 'つないでいます' + (S.syncAt ? '・最後に送った時刻 ' + fmtT(S.syncAt) : '');
+  $('keyRow').hidden = !GAS_URL;
+  $('btnSync').hidden = !connected();
 }
+$('btnKey').onclick = async () => {
+  const k = $('inKey').value.trim(); if (!k) return;
+  try { localStorage.setItem(KEYSTORE, k); } catch (e) {}
+  $('inKey').value = '';
+  const ok = await sync(false);
+  if (!ok) { try { localStorage.removeItem(KEYSTORE); } catch (e) {} }
+  renderSet();
+};
+$('btnSync').onclick = () => sync(false);
 $('btnRecalib').onclick = () => { if (!confirm('いつもの距離と向きを決め直しますか？')) return; S.calib = null; save(); renderSet(); toast('次にカメラを開いたときに決めます'); };
 $('btnExport').onclick = () => {
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -557,7 +737,7 @@ $('fileImport').onchange = async e => {
   try {
     const d = JSON.parse(await f.text()); if (!d || !d.days) throw 0;
     let n = 0;
-    for (const k in d.days) { const a = S.days[k], b = d.days[k]; if (!a || (b.t || '') > (a.t || '')) { S.days[k] = b; n++; } }
+    for (const k in d.days) { const a = S.days[k], m = mergeDay(a, d.days[k]); if (JSON.stringify(a) !== JSON.stringify(m)) { S.days[k] = m; n++; } }
     if (!S.calib && d.calib) S.calib = d.calib;
     save(); toast(n + '日分を読み込みました'); renderSet();
   } catch (err) { toast('読み込めないファイルです'); }
@@ -569,10 +749,13 @@ history.replaceState({ tab: 'measure' }, '');
 show('measure', true);
 pullToRefresh(async () => {
   if (running) return;
+  await Promise.race([sync(), new Promise(r => setTimeout(r, 5000))]);
   try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch (e) {}
   location.reload();
 });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js');
+addEventListener('online', () => sync());
+sync();
 window.__mf = { get S() { return S; }, METRICS };
 </script>
 </body>
