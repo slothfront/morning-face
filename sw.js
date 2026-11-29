@@ -2,7 +2,7 @@
 // - ページ本体と同じサイトのファイル：ネットがあれば最新を取りに行き、無い・遅いときは前回の控えを出す
 // - 顔の目印をとる仕組み（MediaPipe・jsDelivr）と目印のモデル（Google）：版の決まったURLなので、一度取れたら控えを使う
 // 記録（localStorage）には触らない。
-const CACHE = 'mf-v3';
+const CACHE = 'mf-v4';
 const PAGE = './';
 const WAIT_MS = 3000;
 const PINNED_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com'];
