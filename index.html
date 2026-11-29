@@ -73,7 +73,7 @@ td.num{font-family:var(--mono)}
 </style>
 </head>
 <body>
-<header><h1>MORNING FACE</h1><small>朝の顔の比を記録する（試し）</small></header>
+<header><h1>MORNING FACE</h1><small>顔の比を記録する（試し）</small></header>
 
 <main>
 <!-- 測る -->
@@ -87,14 +87,14 @@ td.num{font-family:var(--mono)}
   <div class="cam idle-state" id="camBox" data-noptr>
     <video id="video" playsinline muted></video>
     <canvas id="overlay"></canvas>
-    <div class="idle" id="camIdle">カメラはまだ開いていません。<br>朝起きてすぐ、腕をのばした距離で。</div>
+    <div class="idle" id="camIdle">カメラはまだ開いていません。<br>腕をのばした距離で。</div>
     <div class="msg" id="camMsg" hidden></div>
   </div>
   <div class="chips" id="chips"></div>
   <div class="bar" id="progWrap" hidden><i id="prog"></i></div>
 
   <div class="card" id="result" hidden>
-    <div class="muted">今朝のあご指数</div>
+    <div class="muted">今日のあご指数</div>
     <div><span class="big" id="rJ">—</span><span class="unit" id="rJd"></span></div>
     <div class="muted" id="rQ"></div>
     <h2 style="margin-top:14px">体重計（乗った日だけ）</h2>
@@ -156,8 +156,7 @@ td.num{font-family:var(--mono)}
   </div>
   <div class="card">
     <h2 style="margin-top:0">撮り方</h2>
-    <p class="note" style="margin:0">・朝起きてすぐ（トイレの後・飲み食いの前）。体重計も同じときに<br>
-    ・腕をのばして、スマホを目の高さで縦に持つ<br>
+    <p class="note" style="margin:0">・腕をのばして、スマホを目の高さで縦に持つ<br>
     ・口を閉じて真顔。メガネは外す。前髪はおでこを出す<br>
     ・窓に背を向けない（顔が暗いと目印がずれます）<br>
     ・条件がそろうと自動で測ります（約1秒）</p>
@@ -211,7 +210,7 @@ function pullToRefresh(onRefresh) {
 </script>
 
 <script type="module">
-const VERSION = 'v0.2（2026-11-29）';
+const VERSION = 'v0.3（2026-11-29）';
 const GAS_URL = ''; // 2段目でスプレッドシートとつなぐ
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -280,7 +279,7 @@ function renderToday() {
     h += '<div><span class="big">' + e.m.J.toFixed(2) + '</span><span class="unit">あご指数・測定済み</span></div>';
     h += '<div class="muted">体重 ' + (e.w != null ? e.w.toFixed(1) + ' kg' : '未入力') + '　記録 ' + n + '日分</div>';
   } else {
-    h += '<div style="font-weight:700;margin-top:2px">今朝はまだ測っていません</div><div class="muted">記録 ' + n + '日分</div>';
+    h += '<div style="font-weight:700;margin-top:2px">今日はまだ測っていません</div><div class="muted">記録 ' + n + '日分</div>';
   }
   $('today').innerHTML = h;
 }
@@ -444,7 +443,7 @@ $('btnSave').onclick = () => {
   if (!pending) return;
   const k = dayKey(), wv = parseFloat($('inW').value);
   const old = S.days[k];
-  if (old && old.m && !confirm('今朝の記録を、今測った値に置き換えますか？')) return;
+  if (old && old.m && !confirm('今日の記録を、今測った値に置き換えますか？')) return;
   S.days[k] = { t: new Date().toISOString(), m: pending.m, q: pending.q, w: isFinite(wv) ? Math.round(wv * 10) / 10 : (old ? old.w : null) };
   save(); pending = null; $('result').hidden = true; renderToday(); toast('保存しました');
 };
