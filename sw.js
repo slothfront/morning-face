@@ -2,7 +2,7 @@
 // - ページ本体と同じサイトのファイル：ネットがあれば最新を取りに行き、無い・遅いときは前回の控えを出す
 // - 顔の目印をとる仕組み（MediaPipe・jsDelivr）と目印のモデル（Google）：版の決まったURLなので、一度取れたら控えを使う
 // 記録（localStorage）には触らない。
-const CACHE = 'mf-v1';
+const CACHE = 'mf-v2';
 const PAGE = './';
 const WAIT_MS = 3000;
 const PINNED_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com'];
@@ -10,7 +10,7 @@ const PINNED_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com'];
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE)
-      .then((c) => c.addAll([new Request(PAGE, { cache: 'reload' }), new Request('./manifest.webmanifest', { cache: 'reload' })]))
+      .then((c) => c.addAll([PAGE, './manifest.webmanifest', './icons/icon-192.png', './icons/favicon-32.png'].map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
