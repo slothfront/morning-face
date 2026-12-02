@@ -16,6 +16,7 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{overscroll-behavior-y:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
   padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
@@ -37,7 +38,16 @@ button:disabled{opacity:.45}
 input[type=number],input[type=text]{font:600 20px var(--mono);width:9em;padding:9px 10px;border:1px solid var(--line);border-radius:10px}
 .cam{position:relative;border-radius:14px;overflow:hidden;background:#0d0f12;aspect-ratio:3/4;margin-bottom:10px}
 .cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-.cam .msg{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-weight:700;font-size:17px}
+.cam .top{position:absolute;left:0;right:0;top:0;padding:8px 12px 26px;background:linear-gradient(rgba(0,0,0,.78) 70%,rgba(0,0,0,0));color:#fff}
+.cam .look{font:700 11px/1.2 var(--mono);letter-spacing:.12em;text-align:center;opacity:.8;margin-bottom:4px}
+.cam .msg{font-weight:700;font-size:17px;line-height:1.4;text-align:center}
+.cam .chips{justify-content:center;margin:6px 0 0}
+.cam .chip{background:rgba(255,255,255,.92)}
+.cam .bar{margin:6px 0 0;background:rgba(255,255,255,.25)}
+.cam .stop{position:absolute;right:10px;bottom:10px;background:rgba(255,255,255,.92)}
+/* カメラを開いている間：映像を画面のいちばん上へ。前のカメラは画面の上にあるので、案内もいちばん上に出す（下を向かないように） */
+body.camming header,body.camming #today,body.camming #btnRow,body.camming #v-measure>.note{display:none}
+body.camming main{padding-top:calc(6px + env(safe-area-inset-top,0px))}
 .cam.idle-state{aspect-ratio:16/9}
 .cam .idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd5de;text-align:center;padding:20px;font-size:14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
@@ -85,18 +95,21 @@ td.num{font-family:var(--mono)}
 <section id="v-measure">
   <div class="card" id="today"></div>
 
-  <div class="row" style="margin-bottom:10px">
+  <div class="row" id="btnRow" style="margin-bottom:10px">
     <button class="primary" id="btnCam">カメラを開く</button>
-    <button id="btnStop" hidden>やめる</button>
   </div>
   <div class="cam idle-state" id="camBox" data-noptr>
     <video id="video" playsinline muted></video>
     <canvas id="overlay"></canvas>
     <div class="idle" id="camIdle">カメラはまだ開いていません。<br>腕をのばした距離で。</div>
-    <div class="msg" id="camMsg" hidden></div>
+    <div class="top" id="camTop" hidden>
+      <div class="look">▲ カメラを見て</div>
+      <div class="msg" id="camMsg"></div>
+      <div class="chips" id="chips"></div>
+      <div class="bar" id="progWrap" hidden><i id="prog"></i></div>
+    </div>
+    <button class="stop" id="btnStop" hidden>やめる</button>
   </div>
-  <div class="chips" id="chips"></div>
-  <div class="bar" id="progWrap" hidden><i id="prog"></i></div>
 
   <div class="card" id="result" hidden>
     <div class="muted">今日のあご指数</div>
@@ -233,7 +246,7 @@ function pullToRefresh(onRefresh) {
 </script>
 
 <script type="module">
-const VERSION = 'v0.6（2026-11-29）';
+const VERSION = 'v0.7（2026-12-02）';
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbyiJEzL2n4e2pVYNYPC-4ya-TRlj_-zzkOBk1CY0-pA-7tsFmEQ6F0aLXeS34AKl3ghVg/exec'; // MORNING FACE のGAS（合言葉が無いと何もできない）
 const KEYSTORE = 'morningface.key';
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
@@ -248,6 +261,7 @@ const METRICS = {
   C:  { name: '頬',         f: m => m.cheek / m.eye * 100 },
   JH: { name: 'あご÷高さ',  f: m => m.jaw / m.h * 100 },
 };
+const CALIB_V = 2;          // いつもの距離と向きの版（2＝案内を上に移した版。v1は下を向いた姿勢で決まっていたので決め直す・2026-12-02）
 const NEED_FRAMES = 30;     // 1回の測定で集めるコマ数（中央値をとる）
 const STEADY = 8;           // 条件がこのコマ数続いたら集め始める
 const TOL = { size: 0.06, yaw: 0.035, pitch: 0.05, jawOpen: 0.12, smile: 0.35 };
@@ -342,7 +356,7 @@ const video = $('video'), cv = $('overlay'), ctx = cv.getContext('2d');
 
 async function getLandmarker() {
   if (lm) return lm;
-  $('camMsg').hidden = false; $('camMsg').textContent = '準備しています…（初回は数十秒かかります）';
+  $('camTop').hidden = false; $('camMsg').textContent = '準備しています…（初回は数十秒かかります）';
   const { FilesetResolver, FaceLandmarker } = await import(MP + '/vision_bundle.mjs');
   const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
   const opts = d => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true });
@@ -360,14 +374,14 @@ async function startCam() {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
   } catch (e) {
     $('btnCam').disabled = false;
-    $('camMsg').hidden = false;
+    $('camTop').hidden = false;
     $('camMsg').textContent = (e && e.name === 'NotAllowedError') ? 'カメラの許可が必要です' : (navigator.onLine ? '準備に失敗しました。もう一度押してください' : '初回はネットが要ります');
     return;
   }
   video.srcObject = stream; await video.play();
-  running = true; $('camIdle').hidden = true; $('camBox').classList.remove('idle-state'); $('camMsg').hidden = false;
+  running = true; $('camIdle').hidden = true; $('camBox').classList.remove('idle-state'); document.body.classList.add('camming'); scrollTo(0, 0); $('camTop').hidden = false;
   $('btnCam').hidden = true; $('btnStop').hidden = false;
-  calibMode = !S.calib; calibFrames = [];
+  calibMode = !S.calib || S.calib.v !== CALIB_V; calibFrames = [];
   loop();
 }
 function stopCam() {
@@ -375,7 +389,7 @@ function stopCam() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; video.srcObject = null;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  $('camIdle').hidden = false; $('camBox').classList.add('idle-state'); $('camMsg').hidden = true; $('chips').innerHTML = ''; $('progWrap').hidden = true;
+  $('camIdle').hidden = false; $('camBox').classList.add('idle-state'); document.body.classList.remove('camming'); $('camTop').hidden = true; $('chips').innerHTML = ''; $('progWrap').hidden = true;
   $('btnCam').hidden = false; $('btnCam').disabled = false; $('btnStop').hidden = true;
 }
 $('btnCam').onclick = startCam;
@@ -448,13 +462,13 @@ function loop() {
 
   if (calibMode) {
     // 1回目：腕をのばした楽な姿勢で正面・真顔がそろって1秒続いたら、そこから15コマの中央値を「いつもの距離と向き」にする
-    if (bad) { steady = 0; calibFrames = []; $('camMsg').textContent = '初回：' + bad.msg; return; }
+    if (bad) { steady = 0; calibFrames = []; $('camMsg').textContent = bad.msg; return; }
     steady++;
-    $('camMsg').textContent = '初回：腕をのばした楽な姿勢で、そのまま…（いつもの距離を決めます）';
+    $('camMsg').textContent = 'カメラを見たまま、そのまま…（いつもの距離と向きを決めます）';
     if (steady >= 30 && m) {
       calibFrames.push(m);
       if (calibFrames.length >= 15) {
-        S.calib = { size: med(calibFrames.map(x => x.size)), yaw: med(calibFrames.map(x => x.yaw)), pitch: med(calibFrames.map(x => x.pitch)), at: new Date().toISOString() };
+        S.calib = { size: med(calibFrames.map(x => x.size)), yaw: med(calibFrames.map(x => x.yaw)), pitch: med(calibFrames.map(x => x.pitch)), at: new Date().toISOString(), v: CALIB_V };
         save(); calibMode = false; calibFrames = []; steady = 0; frames = [];
         toast('いつもの距離と向きを決めました');
       }
@@ -555,7 +569,7 @@ function finish() {
   for (const k in METRICS) out[k] = med(frames.map(f => METRICS[k].f(f)));
   const js = frames.map(f => METRICS.J.f(f));
   const spread = (q(js, 0.75) - q(js, 0.25)) / out.J * 100;
-  pending = { m: out, q: { n: frames.length, spread: +spread.toFixed(2), size: +(med(frames.map(f => f.size)) / S.calib.size).toFixed(3) }, photo: capturePhoto(frames[frames.length - 1]) };
+  pending = { m: out, q: { cv: S.calib.v || 1, n: frames.length, spread: +spread.toFixed(2), size: +(med(frames.map(f => f.size)) / S.calib.size).toFixed(3) }, photo: capturePhoto(frames[frames.length - 1]) };
   if (navigator.vibrate) navigator.vibrate(120);
   stopCam();
   const k = dayKey(), a = avg7('J', k);
@@ -705,7 +719,7 @@ function renderJudge() {
 
 // ---------- 設定 ----------
 function renderSet() {
-  $('calibInfo').textContent = S.calib ? '決めた日：' + fmtDay(dayKey(new Date(S.calib.at))) : 'まだ決めていません（最初にカメラを開いたときに決めます）';
+  $('calibInfo').textContent = !S.calib ? 'まだ決めていません（最初にカメラを開いたときに決めます）' : S.calib.v !== CALIB_V ? '次にカメラを開いたときに決め直します（画面の案内を上に移したため）' : '決めた日：' + fmtDay(dayKey(new Date(S.calib.at)));
   $('ver').textContent = 'MORNING FACE ' + VERSION;
   const fmtT = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
   if (!GAS_URL) $('syncInfo').textContent = 'まだ準備中です（GASを公開したらつなげます）';
